@@ -1,68 +1,106 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-const SCENE_MS = 7000;
+const API = "http://127.0.0.1:8000";
 const LANGUAGES = ["English", "Hindi", "Telugu", "Tamil", "Kannada"];
 
 const field = { padding: 10, borderRadius: 8, border: "none" };
 const button = { ...field, padding: "10px 20px", cursor: "pointer" };
 
+async function post(path, body) {
+  const res = await fetch(`${API}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error("server");
+  return res;
+}
+
 export default function VideoPlayer({ active }) {
   const [topic, setTopic] = useState("");
   const [language, setLanguage] = useState("English");
-  const [script, setScript] = useState(null);
-  const [time, setTime] = useState(0);
+  const [video, setVideo] = useState(null);
+  const [index, setIndex] = useState(0);
+  const [progress, setProgress] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const audioRef = useRef(null);
 
-  const count = script ? script.scenes.length : 0;
-  const total = count * SCENE_MS;
-  const index = script ? Math.min(Math.floor(time / SCENE_MS), count - 1) : 0;
-  const scene = script?.scenes[index];
-  const finished = total > 0 && time >= total;
-  const running = active && isPlaying && !finished;
+  const count = video ? video.scenes.length : 0;
+  const scene = video?.scenes[index];
 
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(
-      () => setTime((t) => Math.min(t + 100, total)),
-      100
-    );
-    return () => clearInterval(timer);
-  }, [running, total]);
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (active && isPlaying) {
+      audio.play().catch((e) => {
+        if (e.name !== "AbortError") setIsPlaying(false);
+      });
+    } else {
+      audio.pause();
+    }
+  }, [video, index, isPlaying, active]);
+
+  useEffect(() => {
+    return () => video?.audio.forEach((url) => URL.revokeObjectURL(url));
+  }, [video]);
+
+  function goTo(i) {
+    setIndex(i);
+    setProgress(0);
+    setFinished(false);
+  }
 
   async function createVideo() {
-    if (loading) return;
+    if (status) return;
     if (topic.trim().length < 2) {
       setError("Type a topic with at least 2 characters.");
       return;
     }
-    setLoading(true);
     setError("");
-    setScript(null);
+    setVideo(null);
     setIsPlaying(false);
+    setStatus("Writing script...");
     try {
-      const res = await fetch("http://127.0.0.1:8000/video-script", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic, language }),
-      });
-      if (res.ok) {
-        setScript(await res.json());
-        setTime(0);
-        setIsPlaying(true);
-      } else {
-        setError("Could not create the video. Please try again.");
+      const res = await post("/video-script", { topic, language });
+      const script = await res.json();
+
+      setStatus("Making voice...");
+      const audio = [];
+      for (const s of script.scenes) {
+        const speech = await post("/speak", { text: s.narration, language });
+        audio.push(URL.createObjectURL(await speech.blob()));
       }
-    } catch {
-      setError("Cannot reach the backend. Is it running?");
+
+      setVideo({ scenes: script.scenes, audio, language });
+      goTo(0);
+      setIsPlaying(true);
+    } catch (e) {
+      setError(
+        e.message === "server"
+          ? "Could not create the video. Please try again."
+          : "Cannot reach the backend. Is it running?"
+      );
+    } finally {
+      setStatus("");
     }
-    setLoading(false);
+  }
+
+  function handleEnded() {
+    if (index < count - 1) {
+      goTo(index + 1);
+    } else {
+      setProgress(1);
+      setIsPlaying(false);
+      setFinished(true);
+    }
   }
 
   function togglePlay() {
     if (finished) {
-      setTime(0);
+      goTo(0);
       setIsPlaying(true);
     } else {
       setIsPlaying(!isPlaying);
@@ -85,17 +123,13 @@ export default function VideoPlayer({ active }) {
           placeholder="What should I explain?"
           style={{ ...field, flex: 1, minWidth: 200 }}
         />
-        <select
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
-          style={field}
-        >
+        <select value={language} onChange={(e) => setLanguage(e.target.value)} style={field}>
           {LANGUAGES.map((l) => (
             <option key={l}>{l}</option>
           ))}
         </select>
-        <button onClick={createVideo} disabled={loading} style={button}>
-          {loading ? "Writing..." : "Create video"}
+        <button onClick={createVideo} disabled={!!status} style={button}>
+          {status || "Create video"}
         </button>
       </div>
 
@@ -103,6 +137,20 @@ export default function VideoPlayer({ active }) {
 
       {scene && (
         <>
+          {language !== video.language && (
+            <p style={{ color: "#fbbf24" }}>Click Create video to hear it in {language}.</p>
+          )}
+
+          <audio
+            ref={audioRef}
+            src={video.audio[index]}
+            onEnded={handleEnded}
+            onTimeUpdate={(e) => {
+              const { currentTime, duration } = e.currentTarget;
+              if (duration > 0) setProgress(Math.min(currentTime / duration, 1));
+            }}
+          />
+
           <div
             key={index}
             style={{
@@ -132,35 +180,19 @@ export default function VideoPlayer({ active }) {
                 height: "100%",
                 borderRadius: 3,
                 background: "#38bdf8",
-                width: `${(time / total) * 100}%`,
+                width: `${((index + progress) / count) * 100}%`,
               }}
             />
           </div>
 
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-              gap: 8,
-              marginTop: 12,
-            }}
-          >
-            <button
-              onClick={() => setTime((index - 1) * SCENE_MS)}
-              disabled={index === 0}
-              style={button}
-            >
+          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 8, marginTop: 12 }}>
+            <button onClick={() => goTo(index - 1)} disabled={index === 0} style={button}>
               Previous
             </button>
             <button onClick={togglePlay} style={button}>
               {finished ? "Replay" : isPlaying ? "Pause" : "Play"}
             </button>
-            <button
-              onClick={() => setTime((index + 1) * SCENE_MS)}
-              disabled={index === count - 1}
-              style={button}
-            >
+            <button onClick={() => goTo(index + 1)} disabled={index === count - 1} style={button}>
               Next
             </button>
             <span>{index + 1} / {count}</span>

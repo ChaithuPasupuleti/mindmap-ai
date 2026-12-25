@@ -1,11 +1,14 @@
+import io
 import logging
 import os
+from functools import lru_cache
 from typing import Annotated, Literal
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from google import genai
 from google.genai import types
+from gtts import gTTS
 from pydantic import BaseModel, StringConstraints
 
 load_dotenv()
@@ -13,10 +16,18 @@ client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 router = APIRouter()
 logger = logging.getLogger("uvicorn.error")
 
+Language = Literal["English", "Hindi", "Telugu", "Tamil", "Kannada"]
+LANGUAGE_CODES = {"English": "en", "Hindi": "hi", "Telugu": "te", "Tamil": "ta", "Kannada": "kn"}
+
 
 class VideoRequest(BaseModel):
     topic: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=300)]
-    language: Literal["English", "Hindi", "Telugu", "Tamil", "Kannada"] = "English"
+    language: Language = "English"
+
+
+class SpeakRequest(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)]
+    language: Language = "English"
 
 
 class Scene(BaseModel):
@@ -68,3 +79,20 @@ def video_script(body: VideoRequest):
             logger.exception("Attempt %s: Gemini call failed", attempt)
 
     raise HTTPException(status_code=502, detail="Could not create the script. Please try again.")
+
+
+@lru_cache(maxsize=100)
+def make_audio(text: str, code: str) -> bytes:
+    buffer = io.BytesIO()
+    gTTS(text=text, lang=code, timeout=15).write_to_fp(buffer)
+    return buffer.getvalue()
+
+
+@router.post("/speak")
+def speak(body: SpeakRequest):
+    try:
+        audio = make_audio(body.text, LANGUAGE_CODES[body.language])
+    except Exception:
+        logger.exception("Voice generation failed")
+        raise HTTPException(status_code=502, detail="Could not create the voice. Please try again.")
+    return Response(content=audio, media_type="audio/mpeg")
