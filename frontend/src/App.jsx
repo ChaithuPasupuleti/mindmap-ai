@@ -109,7 +109,7 @@ export default function App() {
   }
 
   return (
-    <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
+    <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <div style={{ padding: 16, display: "flex", gap: 8 }}>
         <input
           value={topic}
