@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-
+import MicButton from "./MicButton.jsx";
 const API = "http://127.0.0.1:8000";
 const LANGUAGES = ["English", "Hindi", "Telugu", "Tamil", "Kannada"];
 
@@ -127,7 +127,8 @@ export default function VideoPlayer({ active }) {
           {LANGUAGES.map((l) => (
             <option key={l}>{l}</option>
           ))}
-        </select>
+        </select> 
+        <MicButton onText={setTopic} />
         <button onClick={createVideo} disabled={!!status} style={button}>
           {status || "Create video"}
         </button>
@@ -152,6 +153,7 @@ export default function VideoPlayer({ active }) {
           />
 
           <div
+            className="scene-card"
             key={index}
             style={{
               marginTop: 16,

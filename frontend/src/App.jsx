@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { ReactFlow, Background, Controls, Position } from "@xyflow/react";
 import dagre from "@dagrejs/dagre";
 import "@xyflow/react/dist/style.css";
+import MicButton from "./MicButton.jsx";
 
 function layout(nodes, edges, expanded) {
   const g = new dagre.graphlib.Graph();
@@ -118,6 +119,7 @@ export default function App() {
           placeholder="Type a topic..."
           style={{ flex: 1, padding: 10, borderRadius: 8, border: "none" }}
         />
+                <MicButton onText={setTopic} />
         <button
           onClick={generate}
           disabled={loading}
