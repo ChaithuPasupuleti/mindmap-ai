@@ -3,18 +3,29 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.jsx";
 import VideoPlayer from "./VideoPlayer.jsx";
+import History from "./History.jsx";
 
 function Root() {
   const [tab, setTab] = useState("map");
+  const [openedMap, setOpenedMap] = useState(null);
+  const [openedVideo, setOpenedVideo] = useState(null);
 
-  const tabStyle = (name) => ({
-    padding: "8px 20px",
-    borderRadius: 8,
-    border: "none",
-    cursor: "pointer",
-    color: "white",
-    background: tab === name ? "#2563eb" : "#1e293b",
-  });
+  function openItem(item) {
+    const opened = { ...item, openedAt: Date.now() };
+    if (item.kind === "map") {
+      setOpenedMap(opened);
+      setTab("map");
+    } else {
+      setOpenedVideo(opened);
+      setTab("video");
+    }
+  }
+
+  const tabButton = (name, label) => (
+    <button className={tab === name ? "tab on" : "tab"} onClick={() => setTab(name)}>
+      {label}
+    </button>
+  );
 
   const panel = (name) => ({
     position: "absolute",
@@ -27,20 +38,27 @@ function Root() {
 
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
-      <div style={{ display: "flex", gap: 8, padding: "8px 16px 0" }}>
-        <button style={tabStyle("map")} onClick={() => setTab("map")}>
-          Mind Map
-        </button>
-        <button style={tabStyle("video")} onClick={() => setTab("video")}>
-          Video
-        </button>
-      </div>
+      <header className="topbar">
+        <h1 className="brand">MindMap AI</h1>
+        <nav style={{ display: "flex", gap: 8 }}>
+          {tabButton("map", "Mind Map")}
+          {tabButton("video", "Video")}
+          {tabButton("history", "History")}
+        </nav>
+      </header>
       <div style={{ flex: 1, position: "relative", overflow: "hidden" }}>
         <div style={panel("map")} inert={tab !== "map"}>
-          <App />
+          <App key={openedMap?.openedAt ?? "new"} saved={openedMap} />
         </div>
         <div style={panel("video")} inert={tab !== "video"}>
-          <VideoPlayer active={tab === "video"} />
+          <VideoPlayer
+            key={openedVideo?.openedAt ?? "new"}
+            saved={openedVideo}
+            active={tab === "video"}
+          />
+        </div>
+        <div style={panel("history")} inert={tab !== "history"}>
+          <History active={tab === "history"} onOpen={openItem} />
         </div>
       </div>
     </div>

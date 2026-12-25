@@ -1,35 +1,60 @@
 import { useEffect, useRef, useState } from "react";
 import MicButton from "./MicButton.jsx";
-const API = "http://127.0.0.1:8000";
+import { api } from "./api.js";
+
 const LANGUAGES = ["English", "Hindi", "Telugu", "Tamil", "Kannada"];
 
-const field = { padding: 10, borderRadius: 8, border: "none" };
-const button = { ...field, padding: "10px 20px", cursor: "pointer" };
+const field = { padding: 10 };
+const button = { padding: "10px 20px", border: "none", cursor: "pointer" };
 
-async function post(path, body) {
-  const res = await fetch(`${API}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error("server");
-  return res;
+async function makeAudio(scenes, language) {
+  const audio = [];
+  for (const s of scenes) {
+    const res = await api("/speak", "POST", { text: s.narration, language });
+    audio.push(URL.createObjectURL(await res.blob()));
+  }
+  return audio;
 }
 
-export default function VideoPlayer({ active }) {
-  const [topic, setTopic] = useState("");
-  const [language, setLanguage] = useState("English");
+export default function VideoPlayer({ active, saved }) {
+  const [topic, setTopic] = useState(saved?.topic ?? "");
+  const [language, setLanguage] = useState(saved?.data.language ?? "English");
   const [video, setVideo] = useState(null);
   const [index, setIndex] = useState(0);
   const [progress, setProgress] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [finished, setFinished] = useState(false);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(saved ? "Making voice..." : "");
   const [error, setError] = useState("");
   const audioRef = useRef(null);
 
   const count = video ? video.scenes.length : 0;
   const scene = video?.scenes[index];
+
+  // Reopen a saved video without calling Gemini again
+  useEffect(() => {
+    if (!saved) return;
+    let cancelled = false;
+    const { scenes, language: savedLanguage } = saved.data;
+    makeAudio(scenes, savedLanguage)
+      .then((audio) => {
+        if (cancelled) {
+          audio.forEach((url) => URL.revokeObjectURL(url));
+          return;
+        }
+        setVideo({ scenes, audio, language: savedLanguage });
+        setIsPlaying(true);
+        setStatus("");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setError("Could not create the voice. Is the backend running?");
+        setStatus("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [saved]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -64,19 +89,20 @@ export default function VideoPlayer({ active }) {
     setIsPlaying(false);
     setStatus("Writing script...");
     try {
-      const res = await post("/video-script", { topic, language });
-      const script = await res.json();
+      const res = await api("/video-script", "POST", { topic, language });
+      const { scenes } = await res.json();
 
       setStatus("Making voice...");
-      const audio = [];
-      for (const s of script.scenes) {
-        const speech = await post("/speak", { text: s.narration, language });
-        audio.push(URL.createObjectURL(await speech.blob()));
-      }
-
-      setVideo({ scenes: script.scenes, audio, language });
+      const audio = await makeAudio(scenes, language);
+      setVideo({ scenes, audio, language });
       goTo(0);
       setIsPlaying(true);
+
+      try {
+        await api("/history", "POST", { kind: "video", topic, data: { scenes, language } });
+      } catch {
+        setError("Video created, but it could not be saved.");
+      }
     } catch (e) {
       setError(
         e.message === "server"
@@ -108,7 +134,7 @@ export default function VideoPlayer({ active }) {
   }
 
   return (
-    <div style={{ maxWidth: 800, margin: "0 auto", padding: 16, color: "white" }}>
+    <div style={{ maxWidth: 800, margin: "0 auto", padding: 16 }}>
       <style>{`@keyframes fadeIn {
         from { opacity: 0; transform: translateY(12px); }
         to { opacity: 1; transform: none; }
@@ -127,7 +153,7 @@ export default function VideoPlayer({ active }) {
           {LANGUAGES.map((l) => (
             <option key={l}>{l}</option>
           ))}
-        </select> 
+        </select>
         <MicButton onText={setTopic} />
         <button onClick={createVideo} disabled={!!status} style={button}>
           {status || "Create video"}
