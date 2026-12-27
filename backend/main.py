@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from video import router as video_router
 from history import router as history_router
+from export import router as export_router
 
 load_dotenv()
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
@@ -25,6 +26,7 @@ app.add_middleware(
 
 app.include_router(video_router)
 app.include_router(history_router)
+app.include_router(export_router)
 
 
 class Topic(BaseModel):

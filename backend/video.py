@@ -95,4 +95,46 @@ def speak(body: SpeakRequest):
     except Exception:
         logger.exception("Voice generation failed")
         raise HTTPException(status_code=502, detail="Could not create the voice. Please try again.")
-    return Response(content=audio, media_type="audio/mpeg")
+    return Response(content=audio, media_type="audio/mpeg")  
+
+
+
+class TranslateRequest(BaseModel):
+    texts: list[str]
+    language: Language
+
+
+class Translation(BaseModel):
+    texts: list[str]
+
+
+@router.post("/translate", response_model=Translation)
+def translate(body: TranslateRequest):
+    import json
+
+    if not 1 <= len(body.texts) <= 8 or any(len(t) > 1500 for t in body.texts):
+        raise HTTPException(status_code=422, detail="Send 1 to 8 short texts.")
+
+    prompt = (
+        f"Translate each spoken narration line into {body.language}, using its own script. "
+        "Keep the meaning and use simple everyday words. "
+        f"Return exactly {len(body.texts)} texts in the same order.\n"
+        + json.dumps(body.texts, ensure_ascii=False)
+    )
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=Translation,
+            ),
+        )
+        result = response.parsed
+        if result and len(result.texts) == len(body.texts) and all(t.strip() for t in result.texts):
+            return result
+        logger.warning("Incomplete translation")
+    except Exception:
+        logger.exception("Translation failed")
+
+    raise HTTPException(status_code=502, detail="Could not translate. Please try again.")

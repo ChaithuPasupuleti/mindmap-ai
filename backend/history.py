@@ -47,6 +47,12 @@ class ItemData(BaseModel):
 @router.post("")
 def save(item: NewItem):
     with db() as conn:
+        if item.kind == "video":
+            conn.execute(
+                "DELETE FROM items WHERE kind = 'video' AND topic = ? "
+                "AND json_extract(data, '$.language') = ?",
+                (item.topic, item.data.get("language")),
+            )
         cursor = conn.execute(
             "INSERT INTO items (kind, topic, data) VALUES (?, ?, ?)",
             (item.kind, item.topic, json.dumps(item.data)),
@@ -58,7 +64,7 @@ def save(item: NewItem):
 def list_items():
     with db() as conn:
         rows = conn.execute(
-            "SELECT id, kind, topic, created_at FROM items ORDER BY id DESC LIMIT 100"
+            "SELECT id, kind, topic, created_at, json_extract(data, '$.language') AS language FROM items ORDER BY id DESC LIMIT 100"
         ).fetchall()
     return [dict(row) for row in rows]
 

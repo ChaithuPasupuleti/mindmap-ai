@@ -48,7 +48,7 @@ export default function History({ active, onOpen }) {
           style={{ display: "flex", alignItems: "center", gap: 8, padding: 12, marginBottom: 10, borderRadius: 12 }}
         >
           <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-            <strong>{item.kind === "map" ? "🗺️" : "🎬"} {item.topic}</strong>
+          <strong>{item.kind === "map" ? "🗺️" : "🎬"} {item.topic}{item.language ? ` (${item.language})` : ""}</strong>
             <div style={{ fontSize: 12, color: "#94a3b8" }}>{item.created_at}</div>
           </div>
           <button onClick={() => open(item.id)} style={{ padding: "8px 14px", border: "none" }}>

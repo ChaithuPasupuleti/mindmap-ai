@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import MicButton from "./MicButton.jsx";
+import DownloadButton from "./DownloadButton.jsx";
 import { api } from "./api.js";
 
 const LANGUAGES = ["English", "Hindi", "Telugu", "Tamil", "Kannada"];
+const SPEEDS = [1, 1.25, 1.5];
 
 const field = { padding: 10 };
 const button = { padding: "10px 20px", border: "none", cursor: "pointer" };
@@ -19,6 +21,7 @@ async function makeAudio(scenes, language) {
 export default function VideoPlayer({ active, saved }) {
   const [topic, setTopic] = useState(saved?.topic ?? "");
   const [language, setLanguage] = useState(saved?.data.language ?? "English");
+  const [speed, setSpeed] = useState(1.25);
   const [video, setVideo] = useState(null);
   const [index, setIndex] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -59,6 +62,7 @@ export default function VideoPlayer({ active, saved }) {
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
+    audio.playbackRate = speed;
     if (active && isPlaying) {
       audio.play().catch((e) => {
         if (e.name !== "AbortError") setIsPlaying(false);
@@ -66,7 +70,7 @@ export default function VideoPlayer({ active, saved }) {
     } else {
       audio.pause();
     }
-  }, [video, index, isPlaying, active]);
+  }, [video, index, isPlaying, active, speed]);
 
   useEffect(() => {
     return () => video?.audio.forEach((url) => URL.revokeObjectURL(url));
@@ -78,7 +82,7 @@ export default function VideoPlayer({ active, saved }) {
     setFinished(false);
   }
 
-  async function createVideo() {
+  async function createVideo(lang = language) {
     if (status) return;
     if (topic.trim().length < 2) {
       setError("Type a topic with at least 2 characters.");
@@ -89,17 +93,17 @@ export default function VideoPlayer({ active, saved }) {
     setIsPlaying(false);
     setStatus("Writing script...");
     try {
-      const res = await api("/video-script", "POST", { topic, language });
+      const res = await api("/video-script", "POST", { topic, language: lang });
       const { scenes } = await res.json();
 
       setStatus("Making voice...");
-      const audio = await makeAudio(scenes, language);
-      setVideo({ scenes, audio, language });
+      const audio = await makeAudio(scenes, lang);
+      setVideo({ scenes, audio, language: lang });
       goTo(0);
       setIsPlaying(true);
 
       try {
-        await api("/history", "POST", { kind: "video", topic, data: { scenes, language } });
+        await api("/history", "POST", { kind: "video", topic, data: { scenes, language: lang } });
       } catch {
         setError("Video created, but it could not be saved.");
       }
@@ -109,6 +113,47 @@ export default function VideoPlayer({ active, saved }) {
           ? "Could not create the video. Please try again."
           : "Cannot reach the backend. Is it running?"
       );
+    } finally {
+      setStatus("");
+    }
+  }
+  async function changeLanguage(lang) {
+    setLanguage(lang);
+    if (!video || status) return;
+    const wasPlaying = isPlaying;
+    const title = video.topic ?? topic;
+    const savedLangs = video.savedLangs ?? [video.language];
+    setError("");
+    setIsPlaying(false);
+    setStatus("Translating...");
+    try {
+      const res = await api("/translate", "POST", {
+        language: lang,
+        texts: video.scenes.map((s) => s.narration),
+      });
+      const { texts } = await res.json();
+      const scenes = video.scenes.map((s, i) => ({ ...s, narration: texts[i] }));
+
+      setStatus("Making voice...");
+      const audio = await makeAudio(scenes, lang);
+
+      let nextSaved = savedLangs;
+      if (!savedLangs.includes(lang)) {
+        try {
+          await api("/history", "POST", { kind: "video", topic: title, data: { scenes, language: lang } });
+          nextSaved = [...savedLangs, lang];
+        } catch {
+          setError("Translated, but it could not be saved.");
+        }
+      }
+
+      setVideo({ scenes, audio, language: lang, topic: title, savedLangs: nextSaved });
+      setProgress(0);
+      setFinished(false);
+      setIsPlaying(wasPlaying);
+    } catch {
+      setError("Could not change the language. Please try again.");
+      setLanguage(video.language);
     } finally {
       setStatus("");
     }
@@ -149,13 +194,23 @@ export default function VideoPlayer({ active, saved }) {
           placeholder="What should I explain?"
           style={{ ...field, flex: 1, minWidth: 200 }}
         />
-        <select value={language} onChange={(e) => setLanguage(e.target.value)} style={field}>
+        <select
+          value={language}
+          disabled={!!status}
+          onChange={(e) => changeLanguage(e.target.value)}
+          style={field}
+        >
           {LANGUAGES.map((l) => (
             <option key={l}>{l}</option>
           ))}
         </select>
+        <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} style={field}>
+          {SPEEDS.map((s) => (
+            <option key={s} value={s}>{s}x speed</option>
+          ))}
+        </select>
         <MicButton onText={setTopic} />
-        <button onClick={createVideo} disabled={!!status} style={button}>
+        <button onClick={() => createVideo()} disabled={!!status} style={button}>
           {status || "Create video"}
         </button>
       </div>
@@ -164,10 +219,6 @@ export default function VideoPlayer({ active, saved }) {
 
       {scene && (
         <>
-          {language !== video.language && (
-            <p style={{ color: "#fbbf24" }}>Click Create video to hear it in {language}.</p>
-          )}
-
           <audio
             ref={audioRef}
             src={video.audio[index]}
@@ -213,7 +264,7 @@ export default function VideoPlayer({ active, saved }) {
             />
           </div>
 
-          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 8, marginTop: 12 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 8, marginTop: 12 }}>
             <button onClick={() => goTo(index - 1)} disabled={index === 0} style={button}>
               Previous
             </button>
@@ -224,6 +275,7 @@ export default function VideoPlayer({ active, saved }) {
               Next
             </button>
             <span>{index + 1} / {count}</span>
+            <DownloadButton video={{ ...video, speed }} title={topic} />
           </div>
         </>
       )}
