@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import MicButton from "./MicButton.jsx";
 import DownloadButton from "./DownloadButton.jsx";
 import { api } from "./api.js";
+import SceneStage from "./SceneStage.jsx";
 
 const LANGUAGES = ["English", "Hindi", "Telugu", "Tamil", "Kannada"];
 const SPEEDS = [1, 1.25, 1.5];
@@ -246,7 +247,8 @@ export default function VideoPlayer({ active, saved }) {
             <h2>{scene.title}</h2>
             {scene.screen_text.map((line, i) => (
               <p key={i} style={{ fontSize: 18, margin: 8 }}>{line}</p>
-            ))}
+            ))}            
+             <SceneStage scene={scene} progress={progress} playing={isPlaying && active} />
           </div>
 
           <p style={{ textAlign: "center", color: "#cbd5e1", lineHeight: 1.6 }}>
