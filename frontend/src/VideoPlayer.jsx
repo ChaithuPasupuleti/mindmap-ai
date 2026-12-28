@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import MicButton from "./MicButton.jsx";
 import DownloadButton from "./DownloadButton.jsx";
-import { api } from "./api.js";
 import SceneStage from "./SceneStage.jsx";
+import { api } from "./api.js";
 
 const LANGUAGES = ["English", "Hindi", "Telugu", "Tamil", "Kannada"];
 const SPEEDS = [1, 1.25, 1.5];
@@ -23,6 +23,7 @@ export default function VideoPlayer({ active, saved }) {
   const [topic, setTopic] = useState(saved?.topic ?? "");
   const [language, setLanguage] = useState(saved?.data.language ?? "English");
   const [speed, setSpeed] = useState(1.25);
+  const [detail, setDetail] = useState("Simple");
   const [video, setVideo] = useState(null);
   const [index, setIndex] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -83,7 +84,7 @@ export default function VideoPlayer({ active, saved }) {
     setFinished(false);
   }
 
-  async function createVideo(lang = language) {
+  async function createVideo() {
     if (status) return;
     if (topic.trim().length < 2) {
       setError("Type a topic with at least 2 characters.");
@@ -94,17 +95,17 @@ export default function VideoPlayer({ active, saved }) {
     setIsPlaying(false);
     setStatus("Writing script...");
     try {
-      const res = await api("/video-script", "POST", { topic, language: lang });
+      const res = await api("/video-script", "POST", { topic, language, detail });
       const { scenes } = await res.json();
 
       setStatus("Making voice...");
-      const audio = await makeAudio(scenes, lang);
-      setVideo({ scenes, audio, language: lang });
+      const audio = await makeAudio(scenes, language);
+      setVideo({ scenes, audio, language, topic });
       goTo(0);
       setIsPlaying(true);
 
       try {
-        await api("/history", "POST", { kind: "video", topic, data: { scenes, language: lang } });
+        await api("/history", "POST", { kind: "video", topic, data: { scenes, language } });
       } catch {
         setError("Video created, but it could not be saved.");
       }
@@ -118,6 +119,7 @@ export default function VideoPlayer({ active, saved }) {
       setStatus("");
     }
   }
+
   async function changeLanguage(lang) {
     setLanguage(lang);
     if (!video || status) return;
@@ -205,13 +207,17 @@ export default function VideoPlayer({ active, saved }) {
             <option key={l}>{l}</option>
           ))}
         </select>
+        <select value={detail} onChange={(e) => setDetail(e.target.value)} style={field}>
+          <option value="Simple">Simple</option>
+          <option value="Detailed">Detailed</option>
+        </select>
         <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} style={field}>
           {SPEEDS.map((s) => (
             <option key={s} value={s}>{s}x speed</option>
           ))}
         </select>
         <MicButton onText={setTopic} />
-        <button onClick={() => createVideo()} disabled={!!status} style={button}>
+        <button onClick={createVideo} disabled={!!status} style={button}>
           {status || "Create video"}
         </button>
       </div>
@@ -247,8 +253,8 @@ export default function VideoPlayer({ active, saved }) {
             <h2>{scene.title}</h2>
             {scene.screen_text.map((line, i) => (
               <p key={i} style={{ fontSize: 18, margin: 8 }}>{line}</p>
-            ))}            
-             <SceneStage scene={scene} progress={progress} playing={isPlaying && active} />
+            ))}
+            <SceneStage scene={scene} progress={progress} playing={isPlaying && active} />
           </div>
 
           <p style={{ textAlign: "center", color: "#cbd5e1", lineHeight: 1.6 }}>

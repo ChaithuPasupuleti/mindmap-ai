@@ -23,7 +23,7 @@ class ExportScene(BaseModel):
 class ExportRequest(BaseModel):
     language: Language
     speed: Annotated[float, Field(ge=1, le=2)] = 1.25
-    scenes: Annotated[list[ExportScene], Field(min_length=1, max_length=8)]
+    scenes: Annotated[list[ExportScene], Field(min_length=1, max_length=10)]
 
 
 def ffmpeg(folder: Path, *args: str) -> None:

@@ -25,6 +25,7 @@ LANGUAGE_CODES = {"English": "en", "Hindi": "hi", "Telugu": "te", "Tamil": "ta",
 class VideoRequest(BaseModel):
     topic: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=300)]
     language: Language = "English"
+    detail: Literal["Simple", "Detailed"] = "Simple"
 
 
 class SpeakRequest(BaseModel):
@@ -69,51 +70,81 @@ class Translation(BaseModel):
     texts: list[str]
 
 
-PROMPT = """You are a kind teacher explaining to a 7 year old child, in a short animated video.
+PROMPT = """You are a friendly teacher writing a short animated explainer video.
 Topic: {topic}
 
 Rules:
-- Write 5 or 6 scenes.
-- Pick ONE everyday example a child knows, such as a kitchen, school or toy shop, and use it throughout.
-- Scene 1 must describe only the example. Connect it to the concept from scene 2.
-- Each scene teaches only ONE small idea.
+- Write {scenes} scenes.
+- Pick ONE simple real-life example and use it throughout.
+- Scene 1 must describe only the real-life example. Connect it to the concept from scene 2.
 - title, example and screen_text must be in English.
-- narration must be in {language}, using its own script, in everyday spoken words.
-- narration is exactly 2 very short sentences, each under 12 words.
-- No hard words. If a technical word is needed, explain it with the example.
-- The last scene sums up the idea in the simplest way.
-- Each scene has one emoji and 2 screen_text points of under 6 words.
+- narration must be in {language}, using its own script.
+- Each narration is exactly {sentences} short, natural spoken sentences.
+- Explain like a teacher talking to a college student: clear and friendly, not childish.
+- Keep correct technical terms, and explain each one when it first appears.
+- {focus}
+- Each scene has one emoji and 2 or 3 screen_text points of under 8 words.
 
-Animation rules, so a child understands by watching:
+Animation rules, so the viewer understands by watching:
 - actors: 2 or 3 people or objects from the example, each with one emoji and an English name of 1 or 2 words.
 - Keep the same emoji and name for the same actor in every scene.
 - state: "working" if busy, "broken" if failed, otherwise "normal".
-- actions: exactly 2. The first shows what sentence 1 says, the second shows what sentence 2 says.
+- actions: exactly {sentences}, one for each narration sentence, in the same order.
 - from_actor and to_actor are positions in that scene's actors list, starting at 0, and must differ.
-- item is one emoji of the real thing being talked about. label is 1 to 3 easy English words.
+- item is one emoji of the thing being talked about. label is under 5 English words.
 """
+
+DETAILS = {
+    "Simple": {
+        "scenes": "5 or 6", "sentences": 2, "allowed": (5, 6),
+        "focus": "Cover only the main idea.",
+    },
+    "Detailed": {
+        "scenes": "exactly 10", "sentences": 4, "allowed": (9, 10),
+        "focus": "Explain step by step: what it is, why it is needed, each part, how it works, and one common mistake.",
+    },
+}
 
 
 def ask_gemini(prompt: str, schema):
-    response = client.models.generate_content(
-        model=MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=schema,
-        ),
-    )
-    return response.parsed
+    import time
+    from google.genai import errors
+
+    models = [MODEL, MODEL, "gemini-3.1-flash-lite"]
+    for number, model in enumerate(models, start=1):
+        try:
+            response = client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=schema,
+                ),
+            )
+            return response.parsed
+        except errors.ServerError:
+            if number == len(models):
+                raise
+            logger.warning("%s is busy, trying again", model)
+            time.sleep(3 * number)
 
 
 @router.post("/video-script", response_model=VideoScript)
 def video_script(body: VideoRequest):
-    prompt = PROMPT.format(topic=body.topic, language=body.language)
+    level = DETAILS[body.detail]
+    prompt = PROMPT.format(
+        topic=body.topic,
+        language=body.language,
+        scenes=level["scenes"],
+        sentences=level["sentences"],
+        focus=level["focus"],
+    )
+    low, high = level["allowed"]
 
     for attempt in (1, 2):
         try:
             script = ask_gemini(prompt, VideoScript)
-            if script and 5 <= len(script.scenes) <= 6:
+            if script and low <= len(script.scenes) <= high:
                 return script
             logger.warning("Attempt %s: incomplete script", attempt)
         except Exception:
@@ -141,12 +172,12 @@ def speak(body: SpeakRequest):
 
 @router.post("/translate", response_model=Translation)
 def translate(body: TranslateRequest):
-    if not 1 <= len(body.texts) <= 8 or any(len(t) > 1500 for t in body.texts):
-        raise HTTPException(status_code=422, detail="Send 1 to 8 short texts.")
+    if not 1 <= len(body.texts) <= 10 or any(len(t) > 1500 for t in body.texts):
+        raise HTTPException(status_code=422, detail="Send 1 to 10 short texts.")
 
     prompt = (
         f"Translate each spoken narration line into {body.language}, using its own script. "
-        "Keep the meaning and use simple everyday words. "
+        "Keep the meaning and use natural everyday words. "
         f"Return exactly {len(body.texts)} texts in the same order.\n"
         + json.dumps(body.texts, ensure_ascii=False)
     )
