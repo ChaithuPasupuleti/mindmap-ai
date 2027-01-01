@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import MicButton from "./MicButton.jsx";
+import PromptBar from "./PromptBar.jsx";
 import DownloadButton from "./DownloadButton.jsx";
 import SceneStage from "./SceneStage.jsx";
 import { api } from "./api.js";
@@ -189,20 +189,15 @@ export default function VideoPlayer({ active, saved }) {
       }`}</style>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        <input
+        
+                 <PromptBar
           value={topic}
-          maxLength={300}
-          onChange={(e) => setTopic(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && createVideo()}
+          onChange={setTopic}
+          onSubmit={() => createVideo()}
+          busy={!!status}
           placeholder="What should I explain?"
-          style={{ ...field, flex: 1, minWidth: 200 }}
         />
-        <select
-          value={language}
-          disabled={!!status}
-          onChange={(e) => changeLanguage(e.target.value)}
-          style={field}
-        >
+        <select value={language} disabled={!!status} onChange={(e) => changeLanguage(e.target.value)} style={field}>
           {LANGUAGES.map((l) => (
             <option key={l}>{l}</option>
           ))}
@@ -216,10 +211,7 @@ export default function VideoPlayer({ active, saved }) {
             <option key={s} value={s}>{s}x speed</option>
           ))}
         </select>
-        <MicButton onText={setTopic} />
-        <button onClick={createVideo} disabled={!!status} style={button}>
-          {status || "Create video"}
-        </button>
+        {status && <span style={{ alignSelf: "center" }}>{status}</span>}
       </div>
 
       {error && <p style={{ color: "#f87171" }}>{error}</p>}

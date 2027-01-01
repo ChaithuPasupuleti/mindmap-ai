@@ -10,6 +10,7 @@ RULES = {
     "/expand": ("gemini", 30, 300),
     "/video-script": ("gemini", 30, 300),
     "/translate": ("gemini", 30, 300),
+    "/summarize": ("gemini", 30, 300),
     "/speak": ("voice", 200, 2000),
     "/export": ("export", 5, 50),
 }

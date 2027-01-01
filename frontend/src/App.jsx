@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { ReactFlow, Background, Controls, Position } from "@xyflow/react";
 import dagre from "@dagrejs/dagre";
 import "@xyflow/react/dist/style.css";
-import MicButton from "./MicButton.jsx";
+import PromptBar from "./PromptBar.jsx";
 import { api } from "./api.js";
 
 function layout(nodes, edges, expanded) {
@@ -113,18 +113,14 @@ export default function App({ saved }) {
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <div style={{ padding: 16, display: "flex", flexWrap: "wrap", gap: 8 }}>
-        <input
+        
+        <PromptBar
           value={topic}
-          maxLength={300}
-          onChange={(e) => setTopic(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && generate()}
-          placeholder="Type a topic..."
-          style={{ flex: 1, minWidth: 200, padding: 10 }}
+          onChange={setTopic}
+          onSubmit={generate}
+          busy={loading}
+          placeholder="Type or speak a topic..."
         />
-        <MicButton onText={setTopic} />
-        <button onClick={generate} disabled={loading} style={{ padding: "10px 20px", border: "none" }}>
-          {loading ? "Thinking..." : "Generate"}
-        </button>
       </div>
       {error && <p style={{ color: "#f87171", margin: "0 16px" }}>{error}</p>}
       {raw.nodes.length > 0 && (

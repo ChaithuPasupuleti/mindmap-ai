@@ -13,6 +13,7 @@ from pydantic import BaseModel, StringConstraints
 from export import router as export_router
 from history import router as history_router
 from limits import limit_requests
+from summarize import router as summarize_router
 from video import router as video_router
 
 load_dotenv()
@@ -33,6 +34,7 @@ app.add_middleware(
 app.include_router(video_router)
 app.include_router(history_router)
 app.include_router(export_router)
+app.include_router(summarize_router)
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 

@@ -4,6 +4,7 @@ import "./index.css";
 import App from "./App.jsx";
 import VideoPlayer from "./VideoPlayer.jsx";
 import History from "./History.jsx";
+import Summary from "./Summary.jsx";
 
 function Root() {
   const [tab, setTab] = useState("map");
@@ -40,9 +41,10 @@ function Root() {
     <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
       <header className="topbar">
         <h1 className="brand">MindMap AI</h1>
-        <nav style={{ display: "flex", gap: 8 }}>
+        <nav style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {tabButton("map", "Mind Map")}
           {tabButton("video", "Video")}
+          {tabButton("summary", "Summarize")}
           {tabButton("history", "History")}
         </nav>
       </header>
@@ -56,6 +58,9 @@ function Root() {
             saved={openedVideo}
             active={tab === "video"}
           />
+        </div>
+        <div style={panel("summary")} inert={tab !== "summary"}>
+          <Summary />
         </div>
         <div style={panel("history")} inert={tab !== "history"}>
           <History active={tab === "history"} onOpen={openItem} />
