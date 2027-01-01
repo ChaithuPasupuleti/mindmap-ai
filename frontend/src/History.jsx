@@ -49,7 +49,7 @@ export default function History({ active, onOpen }) {
         >
           <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
           <strong>{item.kind === "map" ? "🗺️" : "🎬"} {item.topic}{item.language ? ` (${item.language})` : ""}</strong>
-            <div style={{ fontSize: 12, color: "#94a3b8" }}>{item.created_at}</div>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>{new Date(item.created_at.replace(" ", "T") + "Z").toLocaleString()}</div>
           </div>
           <button onClick={() => open(item.id)} style={{ padding: "8px 14px", border: "none" }}>
             Open

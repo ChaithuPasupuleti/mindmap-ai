@@ -68,7 +68,7 @@ def save(item: NewItem, owner: Owner):
                 (owner, item.topic, item.data.get("language")),
             )
         cursor = conn.execute(
-            "INSERT INTO items (kind, topic, data, owner) VALUES (?, ?, ?, ?)",
+            "INSERT INTO items (kind, topic, data, owner, created_at) VALUES (?, ?, ?, ?, datetime('now'))",
             (item.kind, item.topic, text, owner),
         )
         return {"id": cursor.lastrowid}
